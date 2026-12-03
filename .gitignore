@@ -1,0 +1,27 @@
+# Compilación (incluye los .deb e instaladores generados)
+/build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# Configuración local: la API key nunca va a git
+.env
+.env.*
+!.env.example
+
+# IDEs
+*.iml
+*.ipr
+*.iws
+.idea/
+.vscode/
+
+# Sistema
+.DS_Store
+*.swp
+*.log
+
+# Textos de prueba locales
+test.txt

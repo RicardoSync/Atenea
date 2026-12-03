@@ -4,25 +4,59 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
+import '../core/log.dart';
+import 'native_bridge.dart';
+
 /// Simula atajos de teclado en la app que estaba activa (copiar/pegar)
 /// y le devuelve el foco cuando Atenea se oculta.
 ///
-/// Windows usa la API nativa (SendInput). Linux usa `xdotool` (X11) y
-/// macOS `osascript` (requiere permiso de Accesibilidad).
+/// - Windows: API nativa (SendInput).
+/// - Linux: no simula Ctrl+C: lee la selección PRIMARY (en Linux, el texto
+///   seleccionado ya está ahí). Pega con un teclado virtual del runner
+///   (/dev/uinput); sin permiso, el resultado solo queda en el portapapeles.
+///   Funciona igual en Wayland y en X11.
+/// - macOS: `osascript` (requiere permiso de Accesibilidad).
 class KeyboardService {
+  KeyboardService(this._bridge);
+
+  final NativeBridge _bridge;
   int _previousWindow = 0;
+  bool _canPaste = true;
+
+  /// En Linux la selección se lee directamente, no con Ctrl+C.
+  bool get readsSelectionDirectly => Platform.isLinux;
+
+  /// `false` si no se puede pegar el resultado en la app de origen.
+  bool get canPaste => _canPaste;
+
+  Future<void> init() async {
+    if (Platform.isLinux) {
+      _canPaste = await _bridge.canPaste();
+      ateneaLog(
+        _canPaste
+            ? 'pegado automático disponible (uinput)'
+            : 'sin /dev/uinput: el resultado quedará en el portapapeles',
+      );
+    }
+  }
+
+  /// Texto seleccionado en la app activa (solo Linux), o `null`.
+  Future<String?> readSelection() => _bridge.readSelection();
 
   /// Recuerda la ventana activa (p. ej. WhatsApp) antes de mostrar Atenea.
   void rememberForegroundWindow() {
     if (Platform.isWindows) _previousWindow = GetForegroundWindow().address;
   }
 
-  /// Devuelve el foco a la ventana recordada.
+  /// Devuelve el foco a la ventana recordada. En Linux lo hace el
+  /// compositor al ocultar Atenea; solo hay que darle tiempo.
   Future<void> restoreForegroundWindow() async {
     if (Platform.isWindows && _previousWindow != 0) {
       SetForegroundWindow(HWND(Pointer.fromAddress(_previousWindow)));
     }
-    await Future<void>.delayed(const Duration(milliseconds: 120));
+    await Future<void>.delayed(
+      Duration(milliseconds: Platform.isLinux ? 200 : 120),
+    );
   }
 
   /// El atajo global se dispara al *presionar*; hay que esperar a que el
@@ -31,6 +65,7 @@ class KeyboardService {
   Future<void> waitForModifiersReleased({
     Duration timeout = const Duration(milliseconds: 1500),
   }) async {
+    if (Platform.isLinux) return; // No se simula Ctrl+C.
     if (!Platform.isWindows) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       return;
@@ -53,7 +88,9 @@ class KeyboardService {
     if (Platform.isWindows) {
       _sendCtrlWindows(letter == 'c' ? VK_C : VK_V);
     } else if (Platform.isLinux) {
-      await Process.run('xdotool', ['key', '--clearmodifiers', 'ctrl+$letter']);
+      if (letter == 'v' && !await _bridge.paste()) {
+        ateneaLog('no se pudo simular Ctrl+V');
+      }
     } else if (Platform.isMacOS) {
       await Process.run('osascript', [
         '-e',

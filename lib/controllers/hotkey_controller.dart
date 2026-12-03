@@ -8,12 +8,13 @@ class HotkeyController {
 
   final NativeBridge _bridge;
 
-  /// Registra [hotkey]. Devuelve `false` si Windows lo rechazó
-  /// (por ejemplo, porque otra aplicación ya lo usa).
+  /// Registra [hotkey]. Devuelve `false` si el sistema lo rechazó
+  /// (en Windows, porque otra aplicación ya lo usa; en Linux, si no hay GNOME).
   Future<bool> register(HotkeyDto hotkey) async {
     final ok = await _bridge.registerHotkey(
       modifiers: hotkey.modifiers,
       virtualKey: hotkey.virtualKey,
+      accelerator: hotkey.gnomeAccelerator,
     );
     ateneaLog(
       ok

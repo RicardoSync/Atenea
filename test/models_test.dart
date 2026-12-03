@@ -57,6 +57,16 @@ LINEA_INVALIDA
       expect(HotkeyDto.tryParse('ctrl+space')!.virtualKey, 0x20);
     });
 
+    test('genera el acelerador de GNOME para Linux', () {
+      expect(HotkeyDto.tryParse('win+alt+a')!.gnomeAccelerator, '<Super><Alt>a');
+      expect(
+        HotkeyDto.tryParse('ctrl+shift+space')!.gnomeAccelerator,
+        '<Primary><Shift>space',
+      );
+      expect(HotkeyDto.tryParse('alt+f5')!.gnomeAccelerator, '<Alt>F5');
+      expect(HotkeyDto.tryParse('ctrl+alt+7')!.gnomeAccelerator, '<Primary><Alt>7');
+    });
+
     test('rechaza atajos sin modificador o con teclas desconocidas', () {
       expect(HotkeyDto.tryParse('a'), isNull);
       expect(HotkeyDto.tryParse('ctrl+enter'), isNull);

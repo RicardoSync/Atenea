@@ -16,11 +16,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final bridge = NativeBridge();
+  final keyboard = KeyboardService(bridge);
+  await keyboard.init();
   final launcher = LauncherController(
     configDao: ConfigDao(),
     geminiDao: GeminiDao(),
     clipboardDao: ClipboardDao(),
-    keyboard: KeyboardService(),
+    keyboard: keyboard,
     window: WindowService(bridge),
   );
   await launcher.init();

@@ -93,10 +93,13 @@ class LauncherController extends ChangeNotifier {
   bool get hotkeyRegistered => _hotkeyRegistered;
   AteneaMode get mode => _mode;
 
-  /// Al responder, o si no hay app de origen, el resultado no se pega:
-  /// solo queda en el portapapeles.
+  /// Al responder, si no hay app de origen o si el sistema no deja simular
+  /// Ctrl+V (Linux sin /dev/uinput), el resultado no se pega: solo queda en
+  /// el portapapeles.
   bool get pastesResult =>
-      _mode == AteneaMode.reescribir && _source != TextSource.tray;
+      _mode == AteneaMode.reescribir &&
+      _source != TextSource.tray &&
+      _keyboard.canPaste;
 
   Future<void> init() async {
     _config = await _configDao.load();
@@ -121,13 +124,22 @@ class LauncherController extends ChangeNotifier {
     }
     _busy = true;
     try {
-      _keyboard.rememberForegroundWindow();
-      await _keyboard.waitForModifiersReleased();
-      await _captureSelection();
+      if (_keyboard.readsSelectionDirectly) {
+        // Linux (Wayland): solo la app con foco puede leer la selección,
+        // así que primero se muestra Atenea y luego se lee el texto.
+        _text = '';
+        await _open();
+        await _readSelection();
+        notifyListeners();
+      } else {
+        _keyboard.rememberForegroundWindow();
+        await _keyboard.waitForModifiersReleased();
+        await _captureSelection();
+        await _open();
+      }
       ateneaLog(
         'texto capturado (${_source.name}, ${_text.length} caracteres)',
       );
-      await _open();
     } finally {
       _busy = false;
     }
@@ -167,6 +179,19 @@ class LauncherController extends ChangeNotifier {
     } else {
       await _clipboardDao.write(previous ?? '');
       _text = previous ?? '';
+      _source = TextSource.clipboard;
+    }
+  }
+
+  /// Linux: usa el texto seleccionado (selección PRIMARY) o, si no hay,
+  /// el contenido del portapapeles.
+  Future<void> _readSelection() async {
+    final selected = await _keyboard.readSelection();
+    if (selected != null && selected.trim().isNotEmpty) {
+      _text = selected;
+      _source = TextSource.selection;
+    } else {
+      _text = await _clipboardDao.read() ?? '';
       _source = TextSource.clipboard;
     }
   }

@@ -63,6 +63,23 @@ class HotkeyDto {
   static HotkeyDto parseOrDefault(String value) =>
       tryParse(value) ?? tryParse(defaultValue)!;
 
+  /// El atajo en el formato de GNOME (gsettings), p. ej. `<Super><Alt>a`.
+  /// Lo usa el runner de Linux para crear el atajo propio de Atenea.
+  String get gnomeAccelerator {
+    final mods = [
+      if (modifiers & modControl != 0) '<Primary>',
+      if (modifiers & modWin != 0) '<Super>',
+      if (modifiers & modAlt != 0) '<Alt>',
+      if (modifiers & modShift != 0) '<Shift>',
+    ].join();
+    final key = switch (keyName) {
+      'space' || 'espacio' => 'space',
+      _ when keyName.startsWith('f') => keyName.toUpperCase(), // F1..F12
+      _ => keyName,
+    };
+    return '$mods$key';
+  }
+
   /// Texto para mostrar, p. ej. `Win + Alt + A`.
   String get label {
     final names = [

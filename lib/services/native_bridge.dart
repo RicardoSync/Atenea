@@ -2,8 +2,10 @@ import 'package:flutter/services.dart';
 
 import '../core/log.dart';
 
-/// Canal con el runner nativo de Windows (`windows/runner/atenea_shell.cpp`),
-/// que maneja el atajo global, el icono de la bandeja y la ventana.
+/// Canal con el runner nativo, que maneja el atajo global, el icono de la
+/// bandeja y la ventana:
+///   - Windows: `windows/runner/atenea_shell.cpp`
+///   - Linux:   `linux/runner/atenea_shell.cc` (además lee la selección y pega)
 class NativeBridge {
   NativeBridge() {
     _channel.setMethodCallHandler(_onNativeCall);
@@ -33,13 +35,16 @@ class NativeBridge {
     return null;
   }
 
+  /// Windows usa [modifiers] y [virtualKey]; Linux, [accelerator] (GNOME).
   Future<bool> registerHotkey({
     required int modifiers,
     required int virtualKey,
+    required String accelerator,
   }) async {
     final ok = await _channel.invokeMethod<bool>('registerHotkey', {
       'modifiers': modifiers,
       'virtualKey': virtualKey,
+      'accelerator': accelerator,
     });
     return ok ?? false;
   }
@@ -56,4 +61,17 @@ class NativeBridge {
       _channel.invokeMethod<void>('setTrayTooltip', {'tooltip': tooltip});
 
   Future<void> quit() => _channel.invokeMethod<void>('quit');
+
+  // --- Solo Linux ---
+
+  /// Texto seleccionado ahora mismo (selección PRIMARY), o `null`.
+  Future<String?> readSelection() =>
+      _channel.invokeMethod<String>('readSelection');
+
+  /// `true` si el runner puede simular Ctrl+V (acceso a /dev/uinput).
+  Future<bool> canPaste() async =>
+      await _channel.invokeMethod<bool>('canPaste') ?? false;
+
+  Future<bool> paste() async =>
+      await _channel.invokeMethod<bool>('paste') ?? false;
 }
